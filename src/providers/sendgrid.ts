@@ -39,8 +39,8 @@ export class SendGridProvider extends BaseEmailProvider {
         from: parseFromField(emailData.from),
         subject: emailData.subject,
         content: [
-          { type: "text/html", value: emailData.html },
           ...(emailData.text ? [{ type: "text/plain", value: emailData.text }] : []),
+          { type: "text/html", value: emailData.html },
         ],
         ...(emailData.replyTo && { reply_to: { email: emailData.replyTo } }),
         ...(emailData.headers && { headers: emailData.headers }),
