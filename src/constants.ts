@@ -1,0 +1,43 @@
+export const EMAIL_PROVIDERS = {
+  RESEND: "resend",
+  SENDGRID: "sendgrid",
+} as const;
+
+export const DEFAULT_API_URLS = {
+  RESEND: "https://api.resend.com",
+  SENDGRID: "https://api.sendgrid.com",
+} as const;
+
+export const EMAIL_ERRORS = {
+  NO_PROVIDERS: "No email providers configured",
+  ALL_PROVIDERS_FAILED: "All providers failed",
+  ALL_PROVIDERS_EXHAUSTED: "All providers exhausted or failed",
+  INVALID_CONFIG: "Invalid configuration",
+  PROVIDER_REQUIRED: "At least one provider is required",
+} as const;
+
+export const DEFAULT_EXPIRY_HOURS = {
+  EMAIL_VERIFICATION: 24,
+  PASSWORD_RESET: 1,
+  API_KEY_REQUEST: 72,
+} as const;
+
+export const STRATEGIES = {
+  SINGLE: "single",
+  FAILOVER: "failover",
+  ROUNDROBIN: "roundrobin",
+  PRIORITY: "priority",
+} as const;
+
+export const ROUTES = {
+  HEALTH: "/v1/health",
+  TEMPLATES: "/v1/templates",
+  TRANSACTIONAL_SEND: "/v1/transactional/send",
+  MARKETING_SEND: "/v1/marketing/send",
+  RAW_SEND: "/v1/raw/send",
+} as const;
+
+export const CATEGORIES = {
+  TRANSACTIONAL: "transactional",
+  MARKETING: "marketing",
+} as const;

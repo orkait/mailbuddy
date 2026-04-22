@@ -1,0 +1,25 @@
+name = "mailbuddy"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+account_id = "7e3d505f11dfc7471e1279062cc7de72"
+
+[vars]
+# Provider strategy: "single" | "failover" | "roundrobin" | "priority"
+EMAIL_STRATEGY = "single"
+
+# Which providers to enable (comma-separated): "resend,sendgrid" | "resend" | "sendgrid"
+ENABLED_PROVIDERS = "resend"
+
+# Defaults
+DEFAULT_FROM = "Orkait <connect@tx.orkait.com>"
+DEFAULT_REPLY_TO = "connect@orkait.com"
+DEFAULT_COMPANY = "Orkait"
+
+# CORS allowlist (comma-separated)
+ALLOWED_ORIGINS = "https://rustbox.orkait.com,https://rustbox-ui.pages.dev,http://localhost:3000"
+
+# Priority-strategy monthly caps (JSON string). Example: {"resend":3000,"sendgrid":100000}
+PROVIDER_LIMITS = "{}"
+
+[observability]
+enabled = true
