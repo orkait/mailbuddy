@@ -10,6 +10,7 @@
     "type-check": "tsc --noEmit",
     "secret:resend": "wrangler secret put RESEND_API_KEY",
     "secret:sendgrid": "wrangler secret put SENDGRID_API_KEY",
+    "secret:brevo": "wrangler secret put BREVO_API_KEY",
     "secret:admin": "wrangler secret put ADMIN_TOKEN"
   },
   "dependencies": {

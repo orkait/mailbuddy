@@ -1,11 +1,13 @@
 export const EMAIL_PROVIDERS = {
   RESEND: "resend",
   SENDGRID: "sendgrid",
+  BREVO: "brevo",
 } as const;
 
 export const DEFAULT_API_URLS = {
   RESEND: "https://api.resend.com",
   SENDGRID: "https://api.sendgrid.com",
+  BREVO: "https://api.brevo.com",
 } as const;
 
 export const EMAIL_ERRORS = {

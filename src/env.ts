@@ -1,6 +1,7 @@
 export interface Env {
   RESEND_API_KEY?: string;
   SENDGRID_API_KEY?: string;
+  BREVO_API_KEY?: string;
   ADMIN_TOKEN: string;
 
   EMAIL_STRATEGY: string;

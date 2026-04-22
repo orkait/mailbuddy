@@ -5,10 +5,11 @@ account_id = "7e3d505f11dfc7471e1279062cc7de72"
 
 [vars]
 # Provider strategy: "single" | "failover" | "roundrobin" | "priority"
-EMAIL_STRATEGY = "single"
+EMAIL_STRATEGY = "failover"
 
-# Which providers to enable (comma-separated): "resend,sendgrid" | "resend" | "sendgrid"
-ENABLED_PROVIDERS = "resend"
+# Which providers to enable (comma-separated). Order = failover priority.
+# Options: resend, sendgrid, brevo
+ENABLED_PROVIDERS = "resend,brevo"
 
 # Defaults
 DEFAULT_FROM = "Orkait <connect@tx.orkait.com>"
