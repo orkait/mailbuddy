@@ -10,7 +10,7 @@
     "type-check": "tsc --noEmit",
     "secret:resend": "wrangler secret put RESEND_API_KEY",
     "secret:sendgrid": "wrangler secret put SENDGRID_API_KEY",
-    "secret:apikeys": "wrangler secret put MAILBUDDY_API_KEYS"
+    "secret:admin": "wrangler secret put ADMIN_TOKEN"
   },
   "dependencies": {
     "zod": "^3.24.1"

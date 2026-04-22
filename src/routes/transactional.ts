@@ -4,6 +4,7 @@ import { EmailService } from "../email-service";
 import { buildProviders } from "../providers";
 import { buildStrategy } from "../strategies";
 import { getTemplate } from "../templates/registry";
+import { KeyStore, type ApiKeyView } from "../keystore";
 import { errorResponse, jsonResponse } from "../utils/response";
 
 const TemplateSendBodySchema = z.object({
@@ -18,7 +19,7 @@ const TemplateSendBodySchema = z.object({
   tags: z.array(z.object({ name: z.string(), value: z.string() })).optional(),
 });
 
-export async function handleTransactionalSend(request: Request, env: Env, headers: Record<string, string>): Promise<Response> {
+export async function handleTransactionalSend(request: Request, env: Env, headers: Record<string, string>, key: ApiKeyView): Promise<Response> {
   let body: unknown;
   try {
     body = await request.json();
@@ -42,6 +43,12 @@ export async function handleTransactionalSend(request: Request, env: Env, header
   const providers = buildProviders(env);
   if (providers.length === 0) {
     return errorResponse("No providers configured on server", 500, headers);
+  }
+
+  const store = new KeyStore(env.DB);
+  const quota = await store.consumeQuota(key.id);
+  if (!quota.ok) {
+    return jsonResponse({ ok: false, error: quota.reason, quotaResetsAt: quota.resetsAt }, 429, headers);
   }
 
   const service = new EmailService({

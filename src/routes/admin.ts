@@ -2,20 +2,31 @@ import { z } from "zod";
 import type { Env } from "../env";
 import { KeyStore } from "../keystore";
 import { validateScopes } from "../scopes";
+import { AuditLog } from "../audit";
 import { errorResponse, jsonResponse, okResponse } from "../utils/response";
+import { dbSafe } from "../utils/db-safe";
 
 const CreateKeyBodySchema = z.object({
   name: z.string().min(1).max(120),
   scopes: z.array(z.string()).min(1),
   expiresAt: z.number().int().positive().optional().nullable(),
-  createdBy: z.string().optional().nullable(),
+  createdBy: z.string().max(120).optional().nullable(),
+  monthlyQuota: z.number().int().positive().optional().nullable(),
 });
 
 const UpdateKeyBodySchema = z.object({
   name: z.string().min(1).max(120).optional(),
   scopes: z.array(z.string()).min(1).optional(),
   expiresAt: z.number().int().positive().nullable().optional(),
+  monthlyQuota: z.number().int().positive().nullable().optional(),
 });
+
+function auditMeta(request: Request): { ip: string | null; userAgent: string | null } {
+  return {
+    ip: request.headers.get("CF-Connecting-IP"),
+    userAgent: request.headers.get("User-Agent"),
+  };
+}
 
 export async function handleAdminCreateKey(request: Request, env: Env, headers: Record<string, string>): Promise<Response> {
   let body: unknown;
@@ -34,18 +45,33 @@ export async function handleAdminCreateKey(request: Request, env: Env, headers: 
   if (!scopeCheck.ok) return errorResponse(scopeCheck.error, 400, headers);
 
   const store = new KeyStore(env.DB);
-  const created = await store.create({
-    name: parsed.data.name,
-    scopes: scopeCheck.scopes,
-    expiresAt: parsed.data.expiresAt ?? null,
-    createdBy: parsed.data.createdBy ?? null,
+  const audit = new AuditLog(env.DB);
+  const { ip, userAgent } = auditMeta(request);
+
+  const result = await dbSafe(() =>
+    store.create({
+      name: parsed.data.name,
+      scopes: scopeCheck.scopes,
+      expiresAt: parsed.data.expiresAt ?? null,
+      createdBy: parsed.data.createdBy ?? null,
+      monthlyQuota: parsed.data.monthlyQuota ?? null,
+    })
+  );
+  if (!result.ok) return errorResponse(result.error, 503, headers);
+
+  await audit.log({
+    action: "key.create",
+    targetId: result.data.id,
+    ip,
+    userAgent,
+    meta: { name: result.data.name, scopes: result.data.scopes, monthlyQuota: result.data.monthlyQuota },
   });
 
   return jsonResponse(
     {
       ok: true,
       message: "Save rawKey now - it will not be shown again",
-      key: created,
+      key: result.data,
     },
     201,
     headers
@@ -54,15 +80,17 @@ export async function handleAdminCreateKey(request: Request, env: Env, headers: 
 
 export async function handleAdminListKeys(_request: Request, env: Env, headers: Record<string, string>): Promise<Response> {
   const store = new KeyStore(env.DB);
-  const keys = await store.list();
-  return okResponse({ keys }, headers);
+  const result = await dbSafe(() => store.list());
+  if (!result.ok) return errorResponse(result.error, 503, headers);
+  return okResponse({ keys: result.data }, headers);
 }
 
 export async function handleAdminGetKey(_request: Request, env: Env, id: string, headers: Record<string, string>): Promise<Response> {
   const store = new KeyStore(env.DB);
-  const key = await store.getById(id);
-  if (!key) return errorResponse("Not found", 404, headers);
-  return okResponse({ key }, headers);
+  const result = await dbSafe(() => store.getById(id));
+  if (!result.ok) return errorResponse(result.error, 503, headers);
+  if (!result.data) return errorResponse("Not found", 404, headers);
+  return okResponse({ key: result.data }, headers);
 }
 
 export async function handleAdminUpdateKey(request: Request, env: Env, id: string, headers: Record<string, string>): Promise<Response> {
@@ -84,14 +112,41 @@ export async function handleAdminUpdateKey(request: Request, env: Env, id: strin
   }
 
   const store = new KeyStore(env.DB);
-  const updated = await store.update(id, parsed.data);
-  if (!updated) return errorResponse("Not found", 404, headers);
-  return okResponse({ key: updated }, headers);
+  const audit = new AuditLog(env.DB);
+  const { ip, userAgent } = auditMeta(request);
+
+  const result = await dbSafe(() => store.update(id, parsed.data));
+  if (!result.ok) return errorResponse(result.error, 503, headers);
+  if (!result.data) return errorResponse("Not found", 404, headers);
+
+  await audit.log({
+    action: "key.update",
+    targetId: id,
+    ip,
+    userAgent,
+    meta: parsed.data,
+  });
+
+  return okResponse({ key: result.data }, headers);
 }
 
-export async function handleAdminRevokeKey(_request: Request, env: Env, id: string, headers: Record<string, string>): Promise<Response> {
+export async function handleAdminRevokeKey(request: Request, env: Env, id: string, headers: Record<string, string>): Promise<Response> {
   const store = new KeyStore(env.DB);
-  const revoked = await store.revoke(id);
-  if (!revoked) return errorResponse("Not found or already revoked", 404, headers);
+  const audit = new AuditLog(env.DB);
+  const { ip, userAgent } = auditMeta(request);
+
+  const result = await dbSafe(() => store.revoke(id));
+  if (!result.ok) return errorResponse(result.error, 503, headers);
+  if (!result.data) return errorResponse("Not found or already revoked", 404, headers);
+
+  await audit.log({ action: "key.revoke", targetId: id, ip, userAgent });
+
   return okResponse({ revoked: true, id }, headers);
+}
+
+export async function handleAdminListAudit(_request: Request, env: Env, headers: Record<string, string>): Promise<Response> {
+  const audit = new AuditLog(env.DB);
+  const result = await dbSafe(() => audit.list(200));
+  if (!result.ok) return errorResponse(result.error, 503, headers);
+  return okResponse({ entries: result.data }, headers);
 }

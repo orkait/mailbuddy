@@ -4,6 +4,7 @@ import { EmailService } from "../email-service";
 import { buildProviders } from "../providers";
 import { buildStrategy } from "../strategies";
 import { getTemplate } from "../templates/registry";
+import { KeyStore, type ApiKeyView } from "../keystore";
 import { errorResponse, jsonResponse } from "../utils/response";
 
 const MarketingSendBodySchema = z.object({
@@ -16,7 +17,7 @@ const MarketingSendBodySchema = z.object({
   subject: z.string().optional(),
 });
 
-export async function handleMarketingSend(request: Request, env: Env, headers: Record<string, string>): Promise<Response> {
+export async function handleMarketingSend(request: Request, env: Env, headers: Record<string, string>, key: ApiKeyView): Promise<Response> {
   let body: unknown;
   try {
     body = await request.json();
@@ -40,6 +41,24 @@ export async function handleMarketingSend(request: Request, env: Env, headers: R
   const providers = buildProviders(env);
   if (providers.length === 0) {
     return errorResponse("No providers configured on server", 500, headers);
+  }
+
+  const store = new KeyStore(env.DB);
+  for (let i = 0; i < parsed.data.recipients.length; i++) {
+    const quota = await store.consumeQuota(key.id);
+    if (!quota.ok) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: quota.reason,
+          reservedBeforeFailure: i,
+          totalRequested: parsed.data.recipients.length,
+          quotaResetsAt: quota.resetsAt,
+        },
+        429,
+        headers
+      );
+    }
   }
 
   const service = new EmailService({
