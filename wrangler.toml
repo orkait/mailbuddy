@@ -21,6 +21,10 @@ ALLOWED_ORIGINS = "https://rustbox.orkait.com,https://rustbox-ui.pages.dev,http:
 # Priority-strategy monthly caps (JSON string). Example: {"resend":3000,"sendgrid":100000}
 PROVIDER_LIMITS = "{}"
 
+[[routes]]
+pattern = "mailbuddy-api.orkait.com"
+custom_domain = true
+
 [[d1_databases]]
 binding = "DB"
 database_name = "mailbuddy-keys"
