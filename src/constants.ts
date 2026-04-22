@@ -35,6 +35,7 @@ export const ROUTES = {
   TRANSACTIONAL_SEND: "/v1/transactional/send",
   MARKETING_SEND: "/v1/marketing/send",
   RAW_SEND: "/v1/raw/send",
+  ADMIN_KEYS: "/v1/admin/keys",
 } as const;
 
 export const CATEGORIES = {

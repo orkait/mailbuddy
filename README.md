@@ -4,15 +4,37 @@ Orkait email service. Cloudflare Worker. Multi-provider (Resend + SendGrid). Tra
 
 ## Endpoints
 
-All `POST` endpoints require `Authorization: Bearer <MAILBUDDY_API_KEY>`.
+All endpoints except `/v1/health` require `Authorization: Bearer <TOKEN>`.
 
-| Route | Method | Auth | Purpose |
+### Public / Caller (`Bearer <API_KEY>`)
+| Route | Method | Scope required | Purpose |
 |---|---|---|---|
-| `/v1/health` | GET | no | Liveness + provider list |
-| `/v1/templates` | GET | yes | List registered templates |
-| `/v1/transactional/send` | POST | yes | Send via transactional template |
-| `/v1/marketing/send` | POST | yes | Send via marketing template (bulk) |
-| `/v1/raw/send` | POST | yes | Send raw html/text (no template) |
+| `/v1/health` | GET | - | Liveness + provider list |
+| `/v1/templates` | GET | `templates:read` | List registered templates |
+| `/v1/transactional/send` | POST | `transactional:send` | Send via transactional template |
+| `/v1/marketing/send` | POST | `marketing:send` | Send via marketing template (bulk) |
+| `/v1/raw/send` | POST | `raw:send` | Send raw html/text (no template) |
+
+### Admin (`Bearer <ADMIN_TOKEN>`)
+| Route | Method | Purpose |
+|---|---|---|
+| `/v1/admin/keys` | POST | Create new API key - returns `rawKey` ONCE |
+| `/v1/admin/keys` | GET | List all keys (no plaintext, just prefixes) |
+| `/v1/admin/keys/:id` | GET | Key metadata |
+| `/v1/admin/keys/:id` | PATCH | Update name / scopes / expiresAt |
+| `/v1/admin/keys/:id/revoke` | POST | Soft-revoke |
+
+### Scopes
+
+| Scope | Grants |
+|---|---|
+| `transactional:send` | `/v1/transactional/send` |
+| `marketing:send` | `/v1/marketing/send` |
+| `raw:send` | `/v1/raw/send` |
+| `templates:read` | `/v1/templates` |
+| `*` | all of the above (wildcard) |
+
+Scopes stored as JSON array per key. Each route enforces its scope via middleware.
 
 ## Templates
 
@@ -32,12 +54,37 @@ All `POST` endpoints require `Authorization: Bearer <MAILBUDDY_API_KEY>`.
 ```bash
 bun install
 
-# Set secrets (interactive or pipe)
+# D1 database (first time only)
+wrangler d1 create mailbuddy-keys
+# copy the database_id into wrangler.toml
+wrangler d1 execute mailbuddy-keys --remote --file=migrations/0001_init.sql
+
+# Secrets
 bun run secret:resend       # required
 bun run secret:sendgrid     # optional (for failover)
-bun run secret:apikeys      # comma-separated consumer keys
+wrangler secret put ADMIN_TOKEN    # required - for /v1/admin/* routes
+# MAILBUDDY_API_KEYS is an optional env fallback; prefer creating keys via /v1/admin/keys
 
 bun run deploy
+```
+
+## Managing keys
+
+```bash
+# Create a key
+curl -X POST https://mailbuddy.<account>.workers.dev/v1/admin/keys \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"rustbox-landing","scopes":["transactional:send"]}'
+# Response includes rawKey - save it, it is never shown again
+
+# List keys
+curl https://mailbuddy.<account>.workers.dev/v1/admin/keys \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
+
+# Revoke a key
+curl -X POST https://mailbuddy.<account>.workers.dev/v1/admin/keys/<id>/revoke \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
 ## Environment (wrangler.toml `[vars]`)
