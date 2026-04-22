@@ -9,7 +9,7 @@ EMAIL_STRATEGY = "failover"
 
 # Which providers to enable (comma-separated). Order = failover priority.
 # Options: resend, sendgrid, brevo
-ENABLED_PROVIDERS = "resend,brevo"
+ENABLED_PROVIDERS = "resend,brevo,sendgrid"
 
 # Defaults
 DEFAULT_FROM = "Orkait <connect@tx.orkait.com>"
