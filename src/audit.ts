@@ -8,6 +8,15 @@ export interface AuditEntry {
   meta?: Record<string, unknown>;
 }
 
+function safeParseMeta(raw: unknown): unknown {
+  if (typeof raw !== "string" || raw.length === 0) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return { unparsed: raw };
+  }
+}
+
 export class AuditLog {
   constructor(private db: D1Database) {}
 
@@ -39,7 +48,7 @@ export class AuditLog {
       .all();
     return (rows.results ?? []).map((r: any) => ({
       ...r,
-      meta: r.meta ? JSON.parse(r.meta as string) : null,
+      meta: safeParseMeta(r.meta),
     }));
   }
 }

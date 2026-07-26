@@ -6,6 +6,7 @@ import { buildStrategy } from "../strategies";
 import { BaseEmailSchema } from "../types";
 import { KeyStore, type ApiKeyView } from "../keystore";
 import { errorResponse, jsonResponse } from "../utils/response";
+import { VALIDATION_PROVIDER } from "../constants";
 
 const RawSendBodySchema = BaseEmailSchema.partial({ from: true, replyTo: true });
 
@@ -42,7 +43,9 @@ export async function handleRawSend(request: Request, env: Env, headers: Record<
 
   const result = await service.send(parsed.data);
   if (!result.success) {
-    return jsonResponse({ ok: false, error: result.error, provider: result.provider }, 502, headers);
+    await store.refundQuota(key.id, 1);
+    const status = result.provider === VALIDATION_PROVIDER ? 400 : 502;
+    return jsonResponse({ ok: false, error: result.error, provider: result.provider }, status, headers);
   }
   return jsonResponse({ ok: true, messageId: result.messageId, provider: result.provider }, 200, headers);
 }

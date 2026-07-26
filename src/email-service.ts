@@ -5,6 +5,7 @@ import { SingleProviderStrategy } from "./strategies";
 import type { EmailData, EmailResult } from "./types";
 import type { EmailTemplate } from "./templates/base";
 import { BaseEmailSchema } from "./types";
+import { VALIDATION_PROVIDER } from "./constants";
 
 export interface EmailServiceConfig {
   providers: BaseEmailProvider[];
@@ -42,7 +43,7 @@ export class EmailService {
         error instanceof z.ZodError
           ? error.errors.map((e) => `${e.path.join(".")}: ${e.message}`).join(", ")
           : "Invalid email data";
-      return { success: false, error: message, provider: "validation" };
+      return { success: false, error: message, provider: VALIDATION_PROVIDER };
     }
     return this.strategy.send(validated, this.providers);
   }
@@ -64,7 +65,7 @@ export class EmailService {
           : error instanceof Error
             ? error.message
             : "Template render failed";
-      return { success: false, error: `Template '${template.name}' - ${message}`, provider: "validation" };
+      return { success: false, error: `Template '${template.name}' - ${message}`, provider: VALIDATION_PROVIDER };
     }
 
     return this.send({

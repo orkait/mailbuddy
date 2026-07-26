@@ -1,6 +1,6 @@
 import type { BaseEmailProvider } from "../providers";
 import type { EmailData, EmailResult } from "../types";
-import { EMAIL_ERRORS, STRATEGIES } from "../constants";
+import { EMAIL_ERRORS, PRIORITY_USAGE_WINDOW_MS, STRATEGIES } from "../constants";
 import { isNotEmpty } from "../utils/array";
 
 export interface EmailStrategy {
@@ -62,13 +62,24 @@ export class RoundRobinStrategy implements EmailStrategy {
 export class PriorityStrategy implements EmailStrategy {
   private providerUsage: Map<string, number> = new Map();
   private providerLimits: Map<string, number>;
+  private windowStartedAt = Date.now();
+  private windowMs: number;
 
-  constructor(limits: Record<string, number> = {}) {
+  constructor(limits: Record<string, number> = {}, windowMs: number = PRIORITY_USAGE_WINDOW_MS) {
     this.providerLimits = new Map(Object.entries(limits));
+    this.windowMs = windowMs;
+  }
+
+  private rollWindow(now: number): void {
+    if (now - this.windowStartedAt >= this.windowMs) {
+      this.providerUsage.clear();
+      this.windowStartedAt = now;
+    }
   }
 
   async send(emailData: EmailData, providers: BaseEmailProvider[]): Promise<EmailResult> {
     if (!isNotEmpty(providers)) return noProviders();
+    this.rollWindow(Date.now());
 
     for (const provider of providers) {
       const name = provider.getName();
@@ -96,7 +107,24 @@ export class PriorityStrategy implements EmailStrategy {
   }
 }
 
+/**
+ * Cached at module scope so stateful strategies survive across requests within an isolate.
+ * Counters are therefore per-isolate, not global: round-robin rotation and priority caps are
+ * best-effort, and true global caps would need to live in D1.
+ */
+const strategyCache = new Map<string, EmailStrategy>();
+
 export function buildStrategy(name: string, limitsJson: string): EmailStrategy {
+  const cacheKey = `${name}::${limitsJson}`;
+  const cached = strategyCache.get(cacheKey);
+  if (cached) return cached;
+
+  const created = createStrategy(name, limitsJson);
+  strategyCache.set(cacheKey, created);
+  return created;
+}
+
+function createStrategy(name: string, limitsJson: string): EmailStrategy {
   switch (name) {
     case STRATEGIES.FAILOVER:
       return new FailoverStrategy();

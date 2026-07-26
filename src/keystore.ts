@@ -1,4 +1,6 @@
 import { sha256Hex, generateApiKey, uuid } from "./utils/crypto";
+import { parseScopes } from "./scopes";
+import { QUOTA_WINDOW_MS } from "./constants";
 
 export interface ApiKeyRecord {
   id: string;
@@ -31,22 +33,20 @@ export interface ApiKeyView {
   quotaResetAt: number | null;
 }
 
-const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
-
 export interface CreatedKey extends ApiKeyView {
   rawKey: string;
 }
 
+export type QuotaResult =
+  | { ok: true; remaining: number | null }
+  | { ok: false; reason: string; resetsAt: number | null };
+
 function toView(row: ApiKeyRecord): ApiKeyView {
-  let scopes: string[] = [];
-  try {
-    scopes = JSON.parse(row.scopes);
-  } catch {}
   return {
     id: row.id,
     keyPrefix: row.key_prefix,
     name: row.name,
-    scopes,
+    scopes: parseScopes(row.scopes),
     createdAt: row.created_at,
     lastUsedAt: row.last_used_at,
     expiresAt: row.expires_at,
@@ -72,7 +72,7 @@ export class KeyStore {
     const hash = await sha256Hex(raw);
     const id = uuid();
     const now = Date.now();
-    const quotaResetAt = params.monthlyQuota != null ? now + THIRTY_DAYS_MS : null;
+    const quotaResetAt = params.monthlyQuota != null ? now + QUOTA_WINDOW_MS : null;
 
     await this.db
       .prepare(
@@ -158,7 +158,7 @@ export class KeyStore {
       binds.push(patch.monthlyQuota);
       if (patch.monthlyQuota != null && existing.quotaResetAt == null) {
         sets.push("quota_reset_at = ?");
-        binds.push(Date.now() + THIRTY_DAYS_MS);
+        binds.push(Date.now() + QUOTA_WINDOW_MS);
       }
     }
 
@@ -170,44 +170,57 @@ export class KeyStore {
   }
 
   /**
-   * Check quota and increment counter. Atomic-ish: reads + conditional update.
-   * Returns { ok: true } if send allowed (and count incremented), else { ok: false, reason }.
+   * Reserve `units` sends against the key's quota. The window roll, the limit check and the
+   * increment happen in one conditional UPDATE, so concurrent requests cannot both observe
+   * the same pre-increment sent_count and overshoot the quota.
    */
-  async consumeQuota(id: string): Promise<{ ok: true; remaining: number | null } | { ok: false; reason: string; resetsAt: number | null }> {
-    const row = await this.db
-      .prepare(`SELECT monthly_quota, sent_count, quota_reset_at FROM api_keys WHERE id = ?`)
-      .bind(id)
-      .first<{ monthly_quota: number | null; sent_count: number; quota_reset_at: number | null }>();
-
-    if (!row) return { ok: false, reason: "Key not found", resetsAt: null };
-
-    if (row.monthly_quota == null) {
-      return { ok: true, remaining: null };
-    }
+  async consumeQuota(id: string, units = 1): Promise<QuotaResult> {
+    if (units < 1) return { ok: true, remaining: null };
 
     const now = Date.now();
-    let sentCount = row.sent_count ?? 0;
-    let resetAt = row.quota_reset_at;
+    const nextReset = now + QUOTA_WINDOW_MS;
 
-    if (resetAt != null && now >= resetAt) {
-      sentCount = 0;
-      resetAt = now + THIRTY_DAYS_MS;
-      await this.db
-        .prepare(`UPDATE api_keys SET sent_count = 0, quota_reset_at = ? WHERE id = ?`)
-        .bind(resetAt, id)
-        .run();
-    }
-
-    if (sentCount >= row.monthly_quota) {
-      return { ok: false, reason: "Monthly quota exceeded", resetsAt: resetAt };
-    }
-
-    await this.db
-      .prepare(`UPDATE api_keys SET sent_count = sent_count + 1 WHERE id = ?`)
-      .bind(id)
+    const res = await this.db
+      .prepare(
+        `UPDATE api_keys
+            SET sent_count = CASE WHEN quota_reset_at IS NOT NULL AND ? >= quota_reset_at THEN ? ELSE sent_count + ? END,
+                quota_reset_at = CASE WHEN quota_reset_at IS NOT NULL AND ? >= quota_reset_at THEN ? ELSE quota_reset_at END
+          WHERE id = ?
+            AND (
+              monthly_quota IS NULL
+              OR (quota_reset_at IS NOT NULL AND ? >= quota_reset_at AND ? <= monthly_quota)
+              OR sent_count + ? <= monthly_quota
+            )`
+      )
+      .bind(now, units, units, now, nextReset, id, now, units, units)
       .run();
 
-    return { ok: true, remaining: row.monthly_quota - sentCount - 1 };
+    if ((res.meta?.changes ?? 0) > 0) {
+      const row = await this.db
+        .prepare(`SELECT monthly_quota, sent_count FROM api_keys WHERE id = ?`)
+        .bind(id)
+        .first<{ monthly_quota: number | null; sent_count: number }>();
+      const remaining =
+        row?.monthly_quota == null ? null : Math.max(0, row.monthly_quota - (row.sent_count ?? 0));
+      return { ok: true, remaining };
+    }
+
+    const row = await this.db
+      .prepare(`SELECT monthly_quota, quota_reset_at FROM api_keys WHERE id = ?`)
+      .bind(id)
+      .first<{ monthly_quota: number | null; quota_reset_at: number | null }>();
+
+    if (!row) return { ok: false, reason: "Key not found", resetsAt: null };
+    return { ok: false, reason: "Monthly quota exceeded", resetsAt: row.quota_reset_at };
+  }
+
+  /** Return unused reservations after a send fails. Never drives sent_count below zero. */
+  async refundQuota(id: string, units: number): Promise<void> {
+    if (units < 1) return;
+    await this.db
+      .prepare(`UPDATE api_keys SET sent_count = MAX(0, sent_count - ?) WHERE id = ?`)
+      .bind(units, id)
+      .run();
   }
 
   async revoke(id: string): Promise<boolean> {

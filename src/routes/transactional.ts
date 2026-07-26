@@ -6,6 +6,7 @@ import { buildStrategy } from "../strategies";
 import { getTemplate } from "../templates/registry";
 import { KeyStore, type ApiKeyView } from "../keystore";
 import { errorResponse, jsonResponse } from "../utils/response";
+import { VALIDATION_PROVIDER } from "../constants";
 
 const TemplateSendBodySchema = z.object({
   template: z.string().min(1),
@@ -71,7 +72,9 @@ export async function handleTransactionalSend(request: Request, env: Env, header
   });
 
   if (!result.success) {
-    return jsonResponse({ ok: false, error: result.error, provider: result.provider }, 502, headers);
+    await store.refundQuota(key.id, 1);
+    const status = result.provider === VALIDATION_PROVIDER ? 400 : 502;
+    return jsonResponse({ ok: false, error: result.error, provider: result.provider }, status, headers);
   }
   return jsonResponse({ ok: true, template: template.name, messageId: result.messageId, provider: result.provider }, 200, headers);
 }

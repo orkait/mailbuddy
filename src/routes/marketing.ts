@@ -6,6 +6,8 @@ import { buildStrategy } from "../strategies";
 import { getTemplate } from "../templates/registry";
 import { KeyStore, type ApiKeyView } from "../keystore";
 import { errorResponse, jsonResponse } from "../utils/response";
+import { MARKETING_SEND_BATCH_SIZE } from "../constants";
+import type { EmailResult } from "../types";
 
 const MarketingSendBodySchema = z.object({
   template: z.string().min(1),
@@ -44,21 +46,20 @@ export async function handleMarketingSend(request: Request, env: Env, headers: R
   }
 
   const store = new KeyStore(env.DB);
-  for (let i = 0; i < parsed.data.recipients.length; i++) {
-    const quota = await store.consumeQuota(key.id);
-    if (!quota.ok) {
-      return jsonResponse(
-        {
-          ok: false,
-          error: quota.reason,
-          reservedBeforeFailure: i,
-          totalRequested: parsed.data.recipients.length,
-          quotaResetsAt: quota.resetsAt,
-        },
-        429,
-        headers
-      );
-    }
+  const recipients = parsed.data.recipients;
+
+  const quota = await store.consumeQuota(key.id, recipients.length);
+  if (!quota.ok) {
+    return jsonResponse(
+      {
+        ok: false,
+        error: quota.reason,
+        totalRequested: recipients.length,
+        quotaResetsAt: quota.resetsAt,
+      },
+      429,
+      headers
+    );
   }
 
   const service = new EmailService({
@@ -73,21 +74,30 @@ export async function handleMarketingSend(request: Request, env: Env, headers: R
     ? [{ name: "campaign", value: parsed.data.campaignId }, { name: "category", value: "marketing" }]
     : [{ name: "category", value: "marketing" }];
 
-  const results = await Promise.all(
-    parsed.data.recipients.map((recipient) =>
-      service.sendWithTemplate(template, enrichedContext, {
-        to: recipient,
-        from: parsed.data.from,
-        replyTo: parsed.data.replyTo,
-        subject: parsed.data.subject,
-        tags,
-      })
-    )
-  );
+  const results: EmailResult[] = [];
+  for (let i = 0; i < recipients.length; i += MARKETING_SEND_BATCH_SIZE) {
+    const batch = recipients.slice(i, i + MARKETING_SEND_BATCH_SIZE);
+    const batchResults = await Promise.all(
+      batch.map((recipient) =>
+        service.sendWithTemplate(template, enrichedContext, {
+          to: recipient,
+          from: parsed.data.from,
+          replyTo: parsed.data.replyTo,
+          subject: parsed.data.subject,
+          tags,
+        })
+      )
+    );
+    results.push(...batchResults);
+  }
 
   const sent = results.filter((r) => r.success).length;
   const failed = results.length - sent;
   const anySuccess = sent > 0;
+
+  if (failed > 0) {
+    await store.refundQuota(key.id, failed);
+  }
 
   return jsonResponse(
     {
@@ -97,7 +107,7 @@ export async function handleMarketingSend(request: Request, env: Env, headers: R
       sent,
       failed,
       results: results.map((r, i) => ({
-        recipient: parsed.data.recipients[i],
+        recipient: recipients[i],
         success: r.success,
         messageId: r.messageId,
         error: r.error,
