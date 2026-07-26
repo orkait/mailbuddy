@@ -6,6 +6,7 @@ import { apiKeyDeliveryTemplate } from "./transactional/api-key-delivery";
 import { welcomeTemplate } from "./marketing/welcome";
 import { announcementTemplate } from "./marketing/announcement";
 import { newsletterTemplate } from "./marketing/newsletter";
+import { primaryAnnouncementTemplate } from "./marketing/primary-announcement";
 
 const all: EmailTemplate[] = [
   verifyEmailTemplate as unknown as EmailTemplate,
@@ -15,6 +16,7 @@ const all: EmailTemplate[] = [
   welcomeTemplate as unknown as EmailTemplate,
   announcementTemplate as unknown as EmailTemplate,
   newsletterTemplate as unknown as EmailTemplate,
+  primaryAnnouncementTemplate as unknown as EmailTemplate,
 ];
 
 export const TEMPLATE_REGISTRY: Record<string, EmailTemplate> = Object.fromEntries(
