@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HttpUrlSchema } from "../../types";
 import { createTemplate } from "../base";
 import { escapeHtml } from "../../utils/html";
 import { ctaButton, linkFallback, paragraph, wrapLayout } from "../layout";
@@ -7,7 +8,7 @@ import { DEFAULT_EXPIRY_HOURS } from "../../constants";
 const VerifyEmailContextSchema = z.object({
   company: z.string(),
   userName: z.string().optional(),
-  verificationUrl: z.string().url(),
+  verificationUrl: HttpUrlSchema,
   expiryHours: z.number().optional().default(DEFAULT_EXPIRY_HOURS.EMAIL_VERIFICATION),
   accentColor: z.string().optional(),
 });

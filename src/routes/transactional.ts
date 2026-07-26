@@ -6,7 +6,9 @@ import { buildStrategy } from "../strategies";
 import { getTemplate } from "../templates/registry";
 import { KeyStore, type ApiKeyView } from "../keystore";
 import { errorResponse, jsonResponse } from "../utils/response";
-import { VALIDATION_PROVIDER } from "../constants";
+import { ROUTES, VALIDATION_PROVIDER } from "../constants";
+import { SendLog, entryFromResult } from "../sendlog";
+import { ensureArray } from "../utils/array";
 
 const TemplateSendBodySchema = z.object({
   template: z.string().min(1),
@@ -20,7 +22,13 @@ const TemplateSendBodySchema = z.object({
   tags: z.array(z.object({ name: z.string(), value: z.string() })).optional(),
 });
 
-export async function handleTransactionalSend(request: Request, env: Env, headers: Record<string, string>, key: ApiKeyView): Promise<Response> {
+export async function handleTransactionalSend(
+  request: Request,
+  env: Env,
+  headers: Record<string, string>,
+  key: ApiKeyView,
+  ctx: ExecutionContext
+): Promise<Response> {
   let body: unknown;
   try {
     body = await request.json();
@@ -70,6 +78,20 @@ export async function handleTransactionalSend(request: Request, env: Env, header
     subject: parsed.data.subject,
     tags: parsed.data.tags,
   });
+
+  const sendLog = new SendLog(env.DB);
+  ctx.waitUntil(
+    sendLog.record(
+      ensureArray(parsed.data.to).map((recipient) =>
+        entryFromResult(result, {
+          keyId: key.id,
+          route: ROUTES.TRANSACTIONAL_SEND,
+          template: template.name,
+          recipient,
+        })
+      )
+    )
+  );
 
   if (!result.success) {
     await store.refundQuota(key.id, 1);

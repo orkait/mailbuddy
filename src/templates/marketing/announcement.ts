@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HttpUrlSchema } from "../../types";
 import { createTemplate } from "../base";
 import { escapeHtml } from "../../utils/html";
 import { ctaButton, paragraph, wrapLayout } from "../layout";
@@ -12,10 +13,10 @@ const AnnouncementContextSchema = z.object({
   bodyText: z.string().optional(),
   highlights: z.array(z.string()).max(6).optional(),
   ctaLabel: z.string().optional(),
-  ctaUrl: z.string().url().optional(),
-  imageUrl: z.string().url().optional(),
+  ctaUrl: HttpUrlSchema.optional(),
+  imageUrl: HttpUrlSchema.optional(),
   imageAlt: z.string().optional(),
-  unsubscribeUrl: z.string().url().optional(),
+  unsubscribeUrl: HttpUrlSchema.optional(),
   accentColor: z.string().optional(),
 });
 

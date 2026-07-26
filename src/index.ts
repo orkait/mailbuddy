@@ -16,7 +16,13 @@ import {
   handleAdminUpdateKey,
   handleAdminRevokeKey,
   handleAdminListAudit,
+  handleAdminListSends,
+  handleAdminSendStats,
+  handleAdminListUnsubscribes,
+  handleAdminAddUnsubscribe,
+  handleAdminRemoveUnsubscribe,
 } from "./routes/admin";
+import { handleUnsubscribe } from "./routes/unsubscribe";
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -55,11 +61,36 @@ async function route(
     return handleHealth(request, env, headers);
   }
 
-  if (url.pathname === ROUTES.ADMIN_AUDIT) {
+  // Public: mail clients and provider servers call this with no credentials.
+  if (url.pathname === ROUTES.UNSUBSCRIBE) {
+    if (request.method !== "GET" && request.method !== "POST") {
+      return errorResponse("Method not allowed", 405, headers);
+    }
+    return handleUnsubscribe(request, env, headers);
+  }
+
+  if (url.pathname === ROUTES.ADMIN_UNSUBSCRIBES) {
+    const admin = await authenticateAdmin(request, env, ctx);
+    if (!admin.ok) return errorResponse(admin.error, admin.status, headers);
+
+    if (request.method === "GET") return handleAdminListUnsubscribes(request, env, headers);
+    if (request.method === "POST") return handleAdminAddUnsubscribe(request, env, headers);
+    if (request.method === "DELETE") return handleAdminRemoveUnsubscribe(request, env, headers);
+    return errorResponse("Method not allowed", 405, headers);
+  }
+
+  if (
+    url.pathname === ROUTES.ADMIN_AUDIT ||
+    url.pathname === ROUTES.ADMIN_SENDS ||
+    url.pathname === ROUTES.ADMIN_SEND_STATS
+  ) {
     const admin = await authenticateAdmin(request, env, ctx);
     if (!admin.ok) return errorResponse(admin.error, admin.status, headers);
     if (request.method !== "GET") return errorResponse("Method not allowed", 405, headers);
-    return handleAdminListAudit(request, env, headers);
+
+    if (url.pathname === ROUTES.ADMIN_AUDIT) return handleAdminListAudit(request, env, headers);
+    if (url.pathname === ROUTES.ADMIN_SEND_STATS) return handleAdminSendStats(request, env, headers);
+    return handleAdminListSends(request, env, headers);
   }
 
   if (url.pathname === ROUTES.ADMIN_KEYS || url.pathname.startsWith(`${ROUTES.ADMIN_KEYS}/`)) {
@@ -101,21 +132,21 @@ async function route(
     if (request.method !== "POST") return errorResponse("Method not allowed", 405, headers);
     const auth = await authenticateCaller(request, env, SCOPES.RAW_SEND, ctx);
     if (!auth.ok) return errorResponse(auth.error, auth.status, headers);
-    return handleRawSend(request, env, headers, auth.key);
+    return handleRawSend(request, env, headers, auth.key, ctx);
   }
 
   if (url.pathname === ROUTES.TRANSACTIONAL_SEND) {
     if (request.method !== "POST") return errorResponse("Method not allowed", 405, headers);
     const auth = await authenticateCaller(request, env, SCOPES.TRANSACTIONAL_SEND, ctx);
     if (!auth.ok) return errorResponse(auth.error, auth.status, headers);
-    return handleTransactionalSend(request, env, headers, auth.key);
+    return handleTransactionalSend(request, env, headers, auth.key, ctx);
   }
 
   if (url.pathname === ROUTES.MARKETING_SEND) {
     if (request.method !== "POST") return errorResponse("Method not allowed", 405, headers);
     const auth = await authenticateCaller(request, env, SCOPES.MARKETING_SEND, ctx);
     if (!auth.ok) return errorResponse(auth.error, auth.status, headers);
-    return handleMarketingSend(request, env, headers, auth.key);
+    return handleMarketingSend(request, env, headers, auth.key, ctx);
   }
 
   return errorResponse("Not found", 404, headers);

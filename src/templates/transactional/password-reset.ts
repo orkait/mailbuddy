@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HttpUrlSchema } from "../../types";
 import { createTemplate } from "../base";
 import { escapeHtml } from "../../utils/html";
 import { ctaButton, linkFallback, paragraph, wrapLayout } from "../layout";
@@ -7,7 +8,7 @@ import { DEFAULT_EXPIRY_HOURS } from "../../constants";
 const PasswordResetContextSchema = z.object({
   company: z.string(),
   userName: z.string().optional(),
-  resetUrl: z.string().url(),
+  resetUrl: HttpUrlSchema,
   expiryHours: z.number().optional().default(DEFAULT_EXPIRY_HOURS.PASSWORD_RESET),
   accentColor: z.string().optional().default("#FF6B6B"),
 });

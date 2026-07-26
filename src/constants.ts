@@ -39,7 +39,34 @@ export const ROUTES = {
   RAW_SEND: "/v1/raw/send",
   ADMIN_KEYS: "/v1/admin/keys",
   ADMIN_AUDIT: "/v1/admin/audit",
+  ADMIN_SENDS: "/v1/admin/sends",
+  ADMIN_SEND_STATS: "/v1/admin/sends/stats",
+  ADMIN_UNSUBSCRIBES: "/v1/admin/unsubscribes",
+  UNSUBSCRIBE: "/v1/unsubscribe",
 } as const;
+
+export const DEFAULT_LIST = "marketing";
+
+export const UNSUBSCRIBE_SOURCES = {
+  ONE_CLICK: "one-click",
+  LINK: "link",
+  ADMIN: "admin",
+} as const;
+
+export const UNSUBSCRIBE_LIST_LIMIT = 500;
+
+export const LIST_UNSUBSCRIBE_POST_VALUE = "List-Unsubscribe=One-Click";
+
+export const SEND_STATUS = {
+  SENT: "sent",
+  FAILED: "failed",
+} as const;
+
+export const SEND_LOG_ERROR_MAX_LENGTH = 500;
+
+export const SEND_LOG_LIST_LIMIT = 200;
+
+export const SEND_STATS_DEFAULT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export const VALIDATION_PROVIDER = "validation";
 
