@@ -9,7 +9,7 @@ export function parseOrigins(raw: string): string[] {
  */
 export function corsHeaders(origin: string | null, allowed: string[]): Record<string, string> {
   const base: Record<string, string> = {
-    "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",

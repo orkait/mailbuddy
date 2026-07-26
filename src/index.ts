@@ -18,7 +18,11 @@ import {
   handleAdminListAudit,
   handleAdminListSends,
   handleAdminSendStats,
+  handleAdminListUnsubscribes,
+  handleAdminAddUnsubscribe,
+  handleAdminRemoveUnsubscribe,
 } from "./routes/admin";
+import { handleUnsubscribe } from "./routes/unsubscribe";
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -55,6 +59,24 @@ async function route(
   if (url.pathname === ROUTES.HEALTH) {
     if (request.method !== "GET") return errorResponse("Method not allowed", 405, headers);
     return handleHealth(request, env, headers);
+  }
+
+  // Public: mail clients and provider servers call this with no credentials.
+  if (url.pathname === ROUTES.UNSUBSCRIBE) {
+    if (request.method !== "GET" && request.method !== "POST") {
+      return errorResponse("Method not allowed", 405, headers);
+    }
+    return handleUnsubscribe(request, env, headers);
+  }
+
+  if (url.pathname === ROUTES.ADMIN_UNSUBSCRIBES) {
+    const admin = await authenticateAdmin(request, env, ctx);
+    if (!admin.ok) return errorResponse(admin.error, admin.status, headers);
+
+    if (request.method === "GET") return handleAdminListUnsubscribes(request, env, headers);
+    if (request.method === "POST") return handleAdminAddUnsubscribe(request, env, headers);
+    if (request.method === "DELETE") return handleAdminRemoveUnsubscribe(request, env, headers);
+    return errorResponse("Method not allowed", 405, headers);
   }
 
   if (

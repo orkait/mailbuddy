@@ -17,6 +17,7 @@ export default defineConfig(async () => {
             RESEND_API_KEY: "test-resend-key",
             BREVO_API_KEY: "test-brevo-key",
             SENDGRID_API_KEY: "test-sendgrid-key",
+            UNSUBSCRIBE_SECRET: "test-unsubscribe-secret",
           },
         },
       }),

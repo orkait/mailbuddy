@@ -14,5 +14,8 @@ export interface Env {
   ALLOWED_ORIGINS: string;
   PROVIDER_LIMITS: string;
 
+  PUBLIC_BASE_URL: string;
+  UNSUBSCRIBE_SECRET?: string;
+
   DB: D1Database;
 }

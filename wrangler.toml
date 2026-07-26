@@ -22,6 +22,9 @@ ALLOWED_ORIGINS = "https://rustbox.orkait.com,https://rustbox-ui.pages.dev,http:
 # Priority-strategy monthly caps (JSON string). Example: {"resend":3000,"sendgrid":100000}
 PROVIDER_LIMITS = "{}"
 
+# Public base url used to build unsubscribe links (no trailing slash)
+PUBLIC_BASE_URL = "https://mailbuddy-api.orkait.com"
+
 [[routes]]
 pattern = "mailbuddy-api.orkait.com"
 custom_domain = true
