@@ -38,7 +38,16 @@ export const ROUTES = {
   MARKETING_SEND: "/v1/marketing/send",
   RAW_SEND: "/v1/raw/send",
   ADMIN_KEYS: "/v1/admin/keys",
+  ADMIN_AUDIT: "/v1/admin/audit",
 } as const;
+
+export const VALIDATION_PROVIDER = "validation";
+
+export const QUOTA_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+export const PRIORITY_USAGE_WINDOW_MS = QUOTA_WINDOW_MS;
+
+export const MARKETING_SEND_BATCH_SIZE = 10;
 
 export const CATEGORIES = {
   TRANSACTIONAL: "transactional",

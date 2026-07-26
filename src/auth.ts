@@ -23,7 +23,11 @@ export type CallerAuthResult =
   | { ok: true; kind: "api"; key: ApiKeyView; ip: string }
   | { ok: false; error: string; status: number };
 
-export async function authenticateAdmin(request: Request, env: Env): Promise<AdminAuthResult> {
+export async function authenticateAdmin(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext
+): Promise<AdminAuthResult> {
   const ip = clientIp(request);
   const limiter = new RateLimiter(env.DB);
 
@@ -33,7 +37,7 @@ export async function authenticateAdmin(request: Request, env: Env): Promise<Adm
 
   const token = extractBearer(request.headers.get("Authorization"));
   if (token && timingSafeEqual(token, env.ADMIN_TOKEN)) {
-    limiter.clearSuccess(ip, RATE_LIMIT_KIND_ADMIN).catch(() => {});
+    ctx.waitUntil(limiter.clearSuccess(ip, RATE_LIMIT_KIND_ADMIN).catch(() => {}));
     return { ok: true, kind: "admin", ip };
   }
 
@@ -50,7 +54,8 @@ export async function authenticateAdmin(request: Request, env: Env): Promise<Adm
 export async function authenticateCaller(
   request: Request,
   env: Env,
-  requiredScope: Scope
+  requiredScope: Scope,
+  ctx: ExecutionContext
 ): Promise<CallerAuthResult> {
   const ip = clientIp(request);
   const limiter = new RateLimiter(env.DB);
@@ -67,8 +72,8 @@ export async function authenticateCaller(
       if (!hasScope(key.scopes, requiredScope)) {
         return { ok: false, error: `Key missing required scope: ${requiredScope}`, status: 403 };
       }
-      limiter.clearSuccess(ip, RATE_LIMIT_KIND_CALLER).catch(() => {});
-      store.touchLastUsed(key.id).catch(() => {});
+      ctx.waitUntil(limiter.clearSuccess(ip, RATE_LIMIT_KIND_CALLER).catch(() => {}));
+      ctx.waitUntil(store.touchLastUsed(key.id).catch(() => {}));
       return { ok: true, kind: "api", key, ip };
     }
   }
