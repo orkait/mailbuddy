@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HttpUrlSchema } from "../../types";
 import { createTemplate } from "../base";
 import { escapeHtml } from "../../utils/html";
 import { paragraph, wrapLayout } from "../layout";
@@ -8,8 +9,8 @@ const ApiKeyDeliveryContextSchema = z.object({
   userName: z.string().optional(),
   apiKey: z.string().min(1),
   product: z.string(),
-  docsUrl: z.string().url().optional(),
-  playgroundUrl: z.string().url().optional(),
+  docsUrl: HttpUrlSchema.optional(),
+  playgroundUrl: HttpUrlSchema.optional(),
   quotaSummary: z.string().optional(),
   accentColor: z.string().optional(),
 });

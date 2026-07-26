@@ -1,6 +1,13 @@
 import { z } from "zod";
+import { sanitizeUrl } from "./utils/html";
 
 export const EmailAddressSchema = z.string().email();
+
+/** z.string().url() accepts any parseable scheme, including javascript: and data:. */
+export const HttpUrlSchema = z
+  .string()
+  .url()
+  .refine((value) => sanitizeUrl(value) !== "", { message: "must be an http(s) url" });
 
 export const BaseEmailSchema = z.object({
   to: z.union([EmailAddressSchema, z.array(EmailAddressSchema).min(1)]),

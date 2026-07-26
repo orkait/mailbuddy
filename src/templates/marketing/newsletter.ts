@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HttpUrlSchema } from "../../types";
 import { createTemplate } from "../base";
 import { escapeHtml } from "../../utils/html";
 import { paragraph, wrapLayout } from "../layout";
@@ -6,7 +7,7 @@ import { paragraph, wrapLayout } from "../layout";
 const NewsletterItemSchema = z.object({
   title: z.string(),
   summary: z.string(),
-  url: z.string().url().optional(),
+  url: HttpUrlSchema.optional(),
   tag: z.string().optional(),
 });
 
@@ -17,7 +18,7 @@ const NewsletterContextSchema = z.object({
   intro: z.string().optional(),
   items: z.array(NewsletterItemSchema).min(1).max(12),
   footerNote: z.string().optional(),
-  unsubscribeUrl: z.string().url().optional(),
+  unsubscribeUrl: HttpUrlSchema.optional(),
   accentColor: z.string().optional(),
 });
 

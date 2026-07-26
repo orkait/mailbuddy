@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HttpUrlSchema } from "../../types";
 import { createTemplate } from "../base";
 import { escapeHtml } from "../../utils/html";
 import { ctaButton, paragraph, wrapLayout } from "../layout";
@@ -10,8 +11,8 @@ const WelcomeContextSchema = z.object({
   tagline: z.string().optional(),
   nextSteps: z.array(z.object({ title: z.string(), description: z.string() })).max(5).optional(),
   ctaLabel: z.string().optional(),
-  ctaUrl: z.string().url().optional(),
-  unsubscribeUrl: z.string().url().optional(),
+  ctaUrl: HttpUrlSchema.optional(),
+  unsubscribeUrl: HttpUrlSchema.optional(),
   accentColor: z.string().optional(),
 });
 
