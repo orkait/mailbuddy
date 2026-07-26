@@ -1,6 +1,6 @@
 import { SELF, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { KeyStore } from "../src/keystore";
+import { KeyStore, type ApiKeyView } from "../src/keystore";
 import { authenticateCaller } from "../src/auth";
 import { SCOPES } from "../src/scopes";
 import { handleRawSend } from "../src/routes/raw";
@@ -38,6 +38,22 @@ function okProviderResponse() {
     status: 200,
     headers: { "Content-Type": "application/json" },
   });
+}
+
+type SendHandler = (
+  request: Request,
+  env: typeof import("cloudflare:test").env,
+  headers: Record<string, string>,
+  key: ApiKeyView,
+  ctx: ExecutionContext
+) => Promise<Response>;
+
+/** Calls a send handler and drains its ctx.waitUntil work so the send log is observable. */
+async function send(handler: SendHandler, request: Request, key: ApiKeyView): Promise<Response> {
+  const ctx = createExecutionContext();
+  const res = await handler(request, env, {}, key, ctx);
+  await waitOnExecutionContext(ctx);
+  return res;
 }
 
 afterEach(() => {
@@ -216,12 +232,7 @@ describe("raw send", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(okProviderResponse());
     const key = await makeKey([SCOPES.RAW_SEND], 10);
 
-    const res = await handleRawSend(
-      jsonRequest({ to: "a@b.com", subject: "hi", html: "<p>hi</p>" }, key.rawKey),
-      env,
-      {},
-      (await store().getById(key.id))!
-    );
+    const res = await send(handleRawSend, jsonRequest({ to: "a@b.com", subject: "hi", html: "<p>hi</p>" }, key.rawKey), (await store().getById(key.id))!);
 
     expect(res.status).toBe(200);
     const body = (await res.json()) as { ok: boolean; provider: string };
@@ -237,12 +248,7 @@ describe("raw send", () => {
       .mockResolvedValueOnce(okProviderResponse());
     const key = await makeKey([SCOPES.RAW_SEND], 10);
 
-    const res = await handleRawSend(
-      jsonRequest({ to: "a@b.com", subject: "hi", html: "<p>hi</p>" }, key.rawKey),
-      env,
-      {},
-      (await store().getById(key.id))!
-    );
+    const res = await send(handleRawSend, jsonRequest({ to: "a@b.com", subject: "hi", html: "<p>hi</p>" }, key.rawKey), (await store().getById(key.id))!);
 
     const body = (await res.json()) as { ok: boolean; provider: string };
     expect(res.status).toBe(200);
@@ -254,12 +260,7 @@ describe("raw send", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("down", { status: 500 }));
     const key = await makeKey([SCOPES.RAW_SEND], 10);
 
-    const res = await handleRawSend(
-      jsonRequest({ to: "a@b.com", subject: "hi", html: "<p>hi</p>" }, key.rawKey),
-      env,
-      {},
-      (await store().getById(key.id))!
-    );
+    const res = await send(handleRawSend, jsonRequest({ to: "a@b.com", subject: "hi", html: "<p>hi</p>" }, key.rawKey), (await store().getById(key.id))!);
 
     expect(res.status).toBe(502);
     expect(await sentCount(key.id), "a failed send must not consume quota").toBe(0);
@@ -268,12 +269,7 @@ describe("raw send", () => {
   it("rejects a body that fails schema validation with 400", async () => {
     const key = await makeKey([SCOPES.RAW_SEND], 10);
 
-    const res = await handleRawSend(
-      jsonRequest({ to: "not-an-email", subject: "hi", html: "<p>hi</p>" }, key.rawKey),
-      env,
-      {},
-      (await store().getById(key.id))!
-    );
+    const res = await send(handleRawSend, jsonRequest({ to: "not-an-email", subject: "hi", html: "<p>hi</p>" }, key.rawKey), (await store().getById(key.id))!);
 
     expect(res.status).toBe(400);
     expect(await sentCount(key.id)).toBe(0);
@@ -285,9 +281,9 @@ describe("raw send", () => {
     const view = (await store().getById(key.id))!;
     const body = { to: "a@b.com", subject: "hi", html: "<p>hi</p>" };
 
-    expect((await handleRawSend(jsonRequest(body, key.rawKey), env, {}, view)).status).toBe(200);
+    expect((await send(handleRawSend, jsonRequest(body, key.rawKey), view)).status).toBe(200);
 
-    const blocked = await handleRawSend(jsonRequest(body, key.rawKey), env, {}, view);
+    const blocked = await send(handleRawSend, jsonRequest(body, key.rawKey), view);
     expect(blocked.status).toBe(429);
   });
 });
@@ -297,7 +293,8 @@ describe("transactional send", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(okProviderResponse());
     const key = await makeKey([SCOPES.TRANSACTIONAL_SEND], 10);
 
-    const res = await handleTransactionalSend(
+    const res = await send(
+      handleTransactionalSend,
       jsonRequest(
         {
           template: "verify-email",
@@ -306,8 +303,6 @@ describe("transactional send", () => {
         },
         key.rawKey
       ),
-      env,
-      {},
       (await store().getById(key.id))!
     );
 
@@ -317,12 +312,7 @@ describe("transactional send", () => {
   it("returns 400, not 502, when the template context is invalid", async () => {
     const key = await makeKey([SCOPES.TRANSACTIONAL_SEND], 10);
 
-    const res = await handleTransactionalSend(
-      jsonRequest({ template: "verify-email", to: "a@b.com", context: {} }, key.rawKey),
-      env,
-      {},
-      (await store().getById(key.id))!
-    );
+    const res = await send(handleTransactionalSend, jsonRequest({ template: "verify-email", to: "a@b.com", context: {} }, key.rawKey), (await store().getById(key.id))!);
 
     expect(res.status).toBe(400);
     expect(await sentCount(key.id), "a rejected render must not consume quota").toBe(0);
@@ -331,12 +321,7 @@ describe("transactional send", () => {
   it("404s an unknown template", async () => {
     const key = await makeKey([SCOPES.TRANSACTIONAL_SEND], 10);
 
-    const res = await handleTransactionalSend(
-      jsonRequest({ template: "nope", to: "a@b.com", context: {} }, key.rawKey),
-      env,
-      {},
-      (await store().getById(key.id))!
-    );
+    const res = await send(handleTransactionalSend, jsonRequest({ template: "nope", to: "a@b.com", context: {} }, key.rawKey), (await store().getById(key.id))!);
 
     expect(res.status).toBe(404);
   });
@@ -344,12 +329,7 @@ describe("transactional send", () => {
   it("refuses to send a marketing template on the transactional route", async () => {
     const key = await makeKey([SCOPES.TRANSACTIONAL_SEND], 10);
 
-    const res = await handleTransactionalSend(
-      jsonRequest({ template: "newsletter", to: "a@b.com", context: {} }, key.rawKey),
-      env,
-      {},
-      (await store().getById(key.id))!
-    );
+    const res = await send(handleTransactionalSend, jsonRequest({ template: "newsletter", to: "a@b.com", context: {} }, key.rawKey), (await store().getById(key.id))!);
 
     expect(res.status).toBe(400);
   });
@@ -366,12 +346,7 @@ describe("marketing send", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(okProviderResponse());
     const key = await makeKey([SCOPES.MARKETING_SEND], 10);
 
-    const res = await handleMarketingSend(
-      jsonRequest(body(["a@b.com", "c@d.com", "e@f.com"]), key.rawKey),
-      env,
-      {},
-      (await store().getById(key.id))!
-    );
+    const res = await send(handleMarketingSend, jsonRequest(body(["a@b.com", "c@d.com", "e@f.com"]), key.rawKey), (await store().getById(key.id))!);
 
     expect(res.status).toBe(200);
     const parsed = (await res.json()) as { sent: number; failed: number };
@@ -383,12 +358,7 @@ describe("marketing send", () => {
   it("rejects the whole batch when it does not fit the quota, consuming nothing", async () => {
     const key = await makeKey([SCOPES.MARKETING_SEND], 2);
 
-    const res = await handleMarketingSend(
-      jsonRequest(body(["a@b.com", "c@d.com", "e@f.com"]), key.rawKey),
-      env,
-      {},
-      (await store().getById(key.id))!
-    );
+    const res = await send(handleMarketingSend, jsonRequest(body(["a@b.com", "c@d.com", "e@f.com"]), key.rawKey), (await store().getById(key.id))!);
 
     expect(res.status).toBe(429);
     expect(await sentCount(key.id), "a rejected batch must not burn quota").toBe(0);
@@ -398,12 +368,7 @@ describe("marketing send", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("down", { status: 500 }));
     const key = await makeKey([SCOPES.MARKETING_SEND], 10);
 
-    const res = await handleMarketingSend(
-      jsonRequest(body(["a@b.com", "c@d.com"]), key.rawKey),
-      env,
-      {},
-      (await store().getById(key.id))!
-    );
+    const res = await send(handleMarketingSend, jsonRequest(body(["a@b.com", "c@d.com"]), key.rawKey), (await store().getById(key.id))!);
 
     expect(res.status).toBe(502);
     expect(await sentCount(key.id)).toBe(0);
@@ -417,12 +382,7 @@ describe("marketing send", () => {
     });
     const key = await makeKey([SCOPES.MARKETING_SEND], 10);
 
-    const res = await handleMarketingSend(
-      jsonRequest(body(["a@b.com", "c@d.com"]), key.rawKey),
-      env,
-      {},
-      (await store().getById(key.id))!
-    );
+    const res = await send(handleMarketingSend, jsonRequest(body(["a@b.com", "c@d.com"]), key.rawKey), (await store().getById(key.id))!);
 
     const parsed = (await res.json()) as { sent: number; failed: number };
     expect(parsed.sent).toBe(1);
@@ -433,15 +393,10 @@ describe("marketing send", () => {
   it("refuses a transactional template on the marketing route", async () => {
     const key = await makeKey([SCOPES.MARKETING_SEND], 10);
 
-    const res = await handleMarketingSend(
-      jsonRequest(
+    const res = await send(handleMarketingSend, jsonRequest(
         { template: "verify-email", recipients: ["a@b.com"], context: {} },
         key.rawKey
-      ),
-      env,
-      {},
-      (await store().getById(key.id))!
-    );
+      ), (await store().getById(key.id))!);
 
     expect(res.status).toBe(400);
   });
@@ -450,12 +405,7 @@ describe("marketing send", () => {
     const key = await makeKey([SCOPES.MARKETING_SEND], 1000);
     const many = Array.from({ length: 101 }, (_, i) => `u${i}@example.com`);
 
-    const res = await handleMarketingSend(
-      jsonRequest(body(many), key.rawKey),
-      env,
-      {},
-      (await store().getById(key.id))!
-    );
+    const res = await send(handleMarketingSend, jsonRequest(body(many), key.rawKey), (await store().getById(key.id))!);
 
     expect(res.status).toBe(400);
   });

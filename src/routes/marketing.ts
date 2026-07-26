@@ -6,8 +6,9 @@ import { buildStrategy } from "../strategies";
 import { getTemplate } from "../templates/registry";
 import { KeyStore, type ApiKeyView } from "../keystore";
 import { errorResponse, jsonResponse } from "../utils/response";
-import { MARKETING_SEND_BATCH_SIZE } from "../constants";
+import { MARKETING_SEND_BATCH_SIZE, ROUTES } from "../constants";
 import type { EmailResult } from "../types";
+import { SendLog, entryFromResult } from "../sendlog";
 
 const MarketingSendBodySchema = z.object({
   template: z.string().min(1),
@@ -19,7 +20,13 @@ const MarketingSendBodySchema = z.object({
   subject: z.string().optional(),
 });
 
-export async function handleMarketingSend(request: Request, env: Env, headers: Record<string, string>, key: ApiKeyView): Promise<Response> {
+export async function handleMarketingSend(
+  request: Request,
+  env: Env,
+  headers: Record<string, string>,
+  key: ApiKeyView,
+  ctx: ExecutionContext
+): Promise<Response> {
   let body: unknown;
   try {
     body = await request.json();
@@ -98,6 +105,21 @@ export async function handleMarketingSend(request: Request, env: Env, headers: R
   if (failed > 0) {
     await store.refundQuota(key.id, failed);
   }
+
+  const sendLog = new SendLog(env.DB);
+  ctx.waitUntil(
+    sendLog.record(
+      results.map((result, i) =>
+        entryFromResult(result, {
+          keyId: key.id,
+          route: ROUTES.MARKETING_SEND,
+          template: template.name,
+          recipient: recipients[i]!,
+          campaignId: parsed.data.campaignId ?? null,
+        })
+      )
+    )
+  );
 
   return jsonResponse(
     {

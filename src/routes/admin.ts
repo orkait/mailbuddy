@@ -5,6 +5,8 @@ import { validateScopes } from "../scopes";
 import { AuditLog } from "../audit";
 import { errorResponse, jsonResponse, okResponse } from "../utils/response";
 import { dbSafe } from "../utils/db-safe";
+import { SendLog } from "../sendlog";
+import { SEND_STATS_DEFAULT_WINDOW_MS, SEND_STATUS } from "../constants";
 
 const CreateKeyBodySchema = z.object({
   name: z.string().min(1).max(120),
@@ -142,6 +144,48 @@ export async function handleAdminRevokeKey(request: Request, env: Env, id: strin
   await audit.log({ action: "key.revoke", targetId: id, ip, userAgent });
 
   return okResponse({ revoked: true, id }, headers);
+}
+
+export async function handleAdminListSends(request: Request, env: Env, headers: Record<string, string>): Promise<Response> {
+  const url = new URL(request.url);
+  const limitParam = url.searchParams.get("limit");
+  const limit = limitParam ? Number(limitParam) : undefined;
+
+  if (limitParam !== null && (!Number.isInteger(limit) || limit! < 1)) {
+    return errorResponse("limit must be a positive integer", 400, headers);
+  }
+
+  const status = url.searchParams.get("status");
+  if (status !== null && status !== SEND_STATUS.SENT && status !== SEND_STATUS.FAILED) {
+    return errorResponse(`status must be ${SEND_STATUS.SENT} or ${SEND_STATUS.FAILED}`, 400, headers);
+  }
+
+  const log = new SendLog(env.DB);
+  const result = await dbSafe(() =>
+    log.list({
+      limit,
+      status: status ?? undefined,
+      keyId: url.searchParams.get("keyId") ?? undefined,
+      campaignId: url.searchParams.get("campaignId") ?? undefined,
+    })
+  );
+  if (!result.ok) return errorResponse(result.error, 503, headers);
+  return okResponse({ sends: result.data }, headers);
+}
+
+export async function handleAdminSendStats(request: Request, env: Env, headers: Record<string, string>): Promise<Response> {
+  const url = new URL(request.url);
+  const windowParam = url.searchParams.get("windowMs");
+  const windowMs = windowParam ? Number(windowParam) : SEND_STATS_DEFAULT_WINDOW_MS;
+
+  if (!Number.isFinite(windowMs) || windowMs <= 0) {
+    return errorResponse("windowMs must be a positive number", 400, headers);
+  }
+
+  const log = new SendLog(env.DB);
+  const result = await dbSafe(() => log.stats(Date.now() - windowMs));
+  if (!result.ok) return errorResponse(result.error, 503, headers);
+  return okResponse({ windowMs, stats: result.data }, headers);
 }
 
 export async function handleAdminListAudit(_request: Request, env: Env, headers: Record<string, string>): Promise<Response> {

@@ -6,11 +6,19 @@ import { buildStrategy } from "../strategies";
 import { BaseEmailSchema } from "../types";
 import { KeyStore, type ApiKeyView } from "../keystore";
 import { errorResponse, jsonResponse } from "../utils/response";
-import { VALIDATION_PROVIDER } from "../constants";
+import { ROUTES, VALIDATION_PROVIDER } from "../constants";
+import { SendLog, entryFromResult } from "../sendlog";
+import { ensureArray } from "../utils/array";
 
 const RawSendBodySchema = BaseEmailSchema.partial({ from: true, replyTo: true });
 
-export async function handleRawSend(request: Request, env: Env, headers: Record<string, string>, key: ApiKeyView): Promise<Response> {
+export async function handleRawSend(
+  request: Request,
+  env: Env,
+  headers: Record<string, string>,
+  key: ApiKeyView,
+  ctx: ExecutionContext
+): Promise<Response> {
   let body: unknown;
   try {
     body = await request.json();
@@ -42,6 +50,16 @@ export async function handleRawSend(request: Request, env: Env, headers: Record<
   });
 
   const result = await service.send(parsed.data);
+
+  const sendLog = new SendLog(env.DB);
+  ctx.waitUntil(
+    sendLog.record(
+      ensureArray(parsed.data.to).map((recipient) =>
+        entryFromResult(result, { keyId: key.id, route: ROUTES.RAW_SEND, recipient })
+      )
+    )
+  );
+
   if (!result.success) {
     await store.refundQuota(key.id, 1);
     const status = result.provider === VALIDATION_PROVIDER ? 400 : 502;
